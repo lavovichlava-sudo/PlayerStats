@@ -13,6 +13,13 @@ local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local Assets = ReplicatedStorage:FindFirstChild("Assets")
 local WELCOME_BADGE_ID = 411480180016665
+local ICON_CLOCK = "rbxassetid://7733734848"
+local ICON_TROPHY = "rbxassetid://90586245810129"
+local ICON_SWORDS = "rbxassetid://114185827711872"
+local ICON_SKULL = "rbxassetid://100126962898062"
+local ICON_USER = "rbxassetid://7733960981"
+local ICON_SHIELD = "rbxassetid://7734056608"
+local ICON_BRAIN = "rbxassetid://7733911828"
 
 if _G.__ForsakenStatsCleanup then
 	pcall(_G.__ForsakenStatsCleanup)
@@ -22,6 +29,14 @@ local previousInstance = _G.ForsakenStatsViewer
 if previousInstance and previousInstance.destroy then
 	pcall(previousInstance.destroy)
 end
+pcall(function()
+	local host = gethui and gethui() or game:GetService("CoreGui")
+	for _, c in ipairs(host:GetChildren()) do
+		if c.Name == "ForsakenStatsUI" then
+			c:Destroy()
+		end
+	end
+end)
 
 local connections = {}
 local running = true
@@ -66,7 +81,7 @@ local C = {
 	red = Color3.fromRGB(255, 255, 255),
 	gold = Color3.fromRGB(208, 208, 208),
 	blue = Color3.fromRGB(226, 226, 226),
-	purple = Color3.fromRGB(196, 196, 196),
+	purple = Color3.fromRGB(170, 120, 255),
 }
 
 local FONT_B = Enum.Font.GothamBold
@@ -129,6 +144,21 @@ local function label(props)
 	props.BackgroundTransparency = props.BackgroundTransparency ~= nil and props.BackgroundTransparency or 1
 	props.BorderSizePixel = 0
 	return make("TextLabel", props)
+end
+
+local function iconImage(parent, image, x, y, size, color, z)
+	local img = make("ImageLabel", {
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Image = image,
+		ImageColor3 = color or C.text,
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = z or 5,
+		Parent = parent,
+	})
+	return img
 end
 
 local function hoverColor(gui, normalColor, hoverColor)
@@ -372,37 +402,22 @@ do
 end
 
 local CHEAT = {
-	sampleStep = 0.08,
-	speedLimit = 62,
-	speedTime = 1.1,
-	teleportDistance = 140,
-	teleportHuge = 420,
-	teleportCount = 3,
-	teleportWindow = 6,
-	riseSpeed = 20,
-	riseTime = 1.5,
-	hoverGap = 16,
-	hoverTime = 2.8,
-	clipHits = 4,
-	clipWindow = 6,
-	evidenceTtl = 600,
-	rayCooldown = 0.25,
-	generatorFastTime = 2.4,
+	sampleStep = 0.1,
+	staminaWindow = 1.2,
+	generatorFastTime = 2.5,
 	generatorIntervalMin = 1.2,
-	generatorIntervalMax = 3.0,
-	generatorIntervalDiff = 0.45,
-	generatorWarmup = 5,
-	aimSnapAngle = 7,
-	aimSnapMouse = 4,
-	aimLockAngle = 3.5,
-	aimLockWindow = 25,
+	generatorIntervalMax = 4.0,
+	generatorIntervalDiff = 0.7,
+	generatorWarmup = 4,
+	parryWindow = 20,
+	parryCount = 3,
+	chargeWindow = 12,
+	chargeCount = 4,
+	voidRushMinTime = 2.2,
+	aimLockWindow = 12,
 	aimLockCount = 3,
-	aimHitCamAngle = 62,
-	aimHitCount = 2,
-	aimHitWindow = 20,
-	remoteAimAngle = 110,
-	remoteAimCount = 3,
-	remoteAimWindow = 6,
+	aimLockAngle = 6,
+	evidenceTtl = 600,
 	cheaterFolder = "ForsakenStats",
 	cheaterFile = "ForsakenStats/cheaters.json",
 }
@@ -481,6 +496,7 @@ local remoteAimHits = {}
 local staminaMonitor = {
 	module = nil,
 	missing = false,
+	lastStep = nil,
 	emptyTime = 0,
 	sprintTime = 0,
 	sprintStartStamina = 0,
@@ -501,18 +517,16 @@ local function createCheatState()
 		humanoid = nil,
 		lastPosition = nil,
 		lastTime = 0,
-		lastGrounded = 0,
-		lastRay = 0,
-		gap = 0,
-		speedTime = 0,
-		speedPeak = 0,
-		riseTime = 0,
-		hoverTime = 0,
-		clipTimes = {},
-		teleports = {},
+		lastLook = nil,
+		lookSnaps = {},
 		events = {},
-		statsFlags = {},
 		genCompletions = {},
+		parryTimes = {},
+		chargeTimes = {},
+		voidRush = nil,
+		abilitySamples = {},
+		lastHealth = nil,
+		lastMaxHealth = nil,
 	}
 end
 
@@ -537,7 +551,7 @@ local function pushEvidence(state, kind, weight, text)
 		end
 	end
 	state.events[#state.events + 1] = { kind = kind, weight = weight, text = text, time = now }
-	if #state.events > 16 then
+	if #state.events > 24 then
 		table.remove(state.events, 1)
 	end
 end
@@ -561,7 +575,7 @@ local function toVector3(value)
 end
 
 local function findCharacterNear(position, maxDistance)
-	local bestPlayer, bestDistance = nil, maxDistance or 7
+	local bestPlayer, bestDistance = nil, maxDistance or 8
 	for _, p in ipairs(Players:GetPlayers()) do
 		local character = p.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -574,6 +588,12 @@ local function findCharacterNear(position, maxDistance)
 		end
 	end
 	return bestPlayer
+end
+
+local function getRole(player)
+	local character = player and player.Character
+	local parent = character and character.Parent
+	return parent and parent.Name or nil
 end
 
 local function isRoundActive()
@@ -608,6 +628,13 @@ local function resetRoundTrackers()
 	remoteAimHits = {}
 	for _, state in pairs(cheatStates) do
 		state.genCompletions = {}
+		state.lookSnaps = {}
+		state.parryTimes = {}
+		state.chargeTimes = {}
+		state.voidRush = nil
+		state.abilitySamples = {}
+		state.lastHealth = nil
+		state.lastMaxHealth = nil
 	end
 	for _, gen in pairs(generatorState) do
 		gen.workStart = nil
@@ -691,16 +718,14 @@ local function stepStaminaMonitor()
 
 	if stamina > maxStamina + 2 and not staminaMonitor.flaggedMax then
 		staminaMonitor.flaggedMax = true
-		pushEvidence(state, "stamina", 4, string.format(
-			"Stamina value %.0f exceeds maximum %.0f (stamina hack)", stamina, maxStamina))
+		pushEvidence(state, "stamina", 4, string.format("Stamina value %.0f exceeds maximum %.0f (stamina hack)", stamina, maxStamina))
 	end
 
 	if not protected and stamina <= minStamina + 0.01 and flatSpeed > 18 and moving then
 		staminaMonitor.emptyTime += dt
 		if staminaMonitor.emptyTime >= 0.45 and not staminaMonitor.flaggedEmpty then
 			staminaMonitor.flaggedEmpty = true
-			pushEvidence(state, "stamina", 4, string.format(
-				"Sprinting at 0 stamina for %.1fs (stamina hack)", staminaMonitor.emptyTime))
+			pushEvidence(state, "stamina", 4, string.format("Sprinting at 0 stamina for %.1fs (stamina hack)", staminaMonitor.emptyTime))
 		end
 	else
 		staminaMonitor.emptyTime = math.max(0, staminaMonitor.emptyTime - dt * 2)
@@ -726,8 +751,7 @@ local function stepStaminaMonitor()
 			staminaMonitor.sprintStartStamina = stamina
 		elseif staminaMonitor.sprintTime >= drainWindow and not staminaMonitor.flaggedInfinite then
 			staminaMonitor.flaggedInfinite = true
-			pushEvidence(state, "stamina", 4, string.format(
-				"Sprinting for %.1fs with no stamina drain (infinite stamina, expected empty in ~%.1fs)", staminaMonitor.sprintTime, expectedDrain))
+			pushEvidence(state, "stamina", 4, string.format("Sprinting for %.1fs with no stamina drain (infinite stamina, expected empty in ~%.1fs)", staminaMonitor.sprintTime, expectedDrain))
 		end
 	else
 		staminaMonitor.sprintTime = 0
@@ -795,11 +819,10 @@ local function registerGeneratorCompletion(player, token, now, duration)
 	local state = getCheatState(player)
 	local quick = duration <= CHEAT.generatorFastTime
 	if quick then
-		pushEvidence(state, "generator", 4, string.format(
-			"Generator completed in %.2fs (impossible)", duration))
+		pushEvidence(state, "generator", 4, string.format("Generator #%s completed in %.2fs (impossible generator speed)", tostring(token), duration))
 	end
 	local history = state.genCompletions
-	history[#history + 1] = { time = now, duration = duration, quick = quick }
+	history[#history + 1] = { time = now, duration = duration, quick = quick, token = token }
 	while #history > 8 do
 		table.remove(history, 1)
 	end
@@ -812,14 +835,9 @@ local function registerGeneratorCompletion(player, token, now, duration)
 			if intervalA >= CHEAT.generatorIntervalMin and intervalA <= CHEAT.generatorIntervalMax
 				and intervalB >= CHEAT.generatorIntervalMin and intervalB <= CHEAT.generatorIntervalMax
 				and math.abs(intervalA - intervalB) <= CHEAT.generatorIntervalDiff then
-				pushEvidence(state, "generator-pattern", 5, string.format(
-					"3 generators in a row at matching ~%.1fs intervals (%.2fs / %.2fs)",
-					(intervalA + intervalB) / 2, intervalA, intervalB))
-			elseif math.abs(first.duration - second.duration) <= 0.3
-				and math.abs(second.duration - third.duration) <= 0.3 then
-				pushEvidence(state, "generator-pattern", 5, string.format(
-					"3 generators in a row in matching %.2fs / %.2fs / %.2fs",
-					first.duration, second.duration, third.duration))
+				pushEvidence(state, "generator-pattern", 5, string.format("3 generators completed in a row with matching fast intervals (%.2fs / %.2fs)", intervalA, intervalB))
+			elseif math.abs(first.duration - second.duration) <= 0.35 and math.abs(second.duration - third.duration) <= 0.35 then
+				pushEvidence(state, "generator-pattern", 5, string.format("3 generators completed in a row with matching fast times (%.2fs / %.2fs / %.2fs)", first.duration, second.duration, third.duration))
 			end
 		end
 	end
@@ -828,46 +846,11 @@ end
 local function attributeGeneratorPlayers(gen, token, now)
 	local attributed, seen = {}, {}
 	for uid, lastSeen in pairs(gen.occupantSeen) do
-		if now - lastSeen <= 2 and not seen[uid] then
+		if now - lastSeen <= 2.5 and not seen[uid] then
 			local p = Players:GetPlayerByUserId(uid)
 			if p then
 				seen[uid] = true
 				attributed[#attributed + 1] = p
-			end
-		end
-	end
-	if #attributed == 0 then
-		local instance = generatorInstances[token]
-		local pivot = nil
-		if instance then
-			local okPivot, result = pcall(function()
-				if instance:IsA("Model") then
-					return instance:GetPivot().Position
-				elseif instance:IsA("BasePart") then
-					return instance.Position
-				end
-				return nil
-			end)
-			if okPivot then
-				pivot = result
-			end
-		end
-		if pivot then
-			local best, bestDistance = nil, 40
-			for _, p in ipairs(Players:GetPlayers()) do
-				local character = p.Character
-				local root = character and character:FindFirstChild("HumanoidRootPart")
-				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-				if root and humanoid and humanoid.Health > 0 then
-					local distance = (root.Position - pivot).Magnitude
-					if distance < bestDistance then
-						bestDistance = distance
-						best = p
-					end
-				end
-			end
-			if best then
-				attributed[#attributed + 1] = best
 			end
 		end
 	end
@@ -989,201 +972,6 @@ local function stepGenerators(now)
 	end
 end
 
-local function sampleCharacter(player, now)
-	local state = cheatStates[player.UserId]
-	if not state then
-		return
-	end
-	local character = player.Character
-	if character ~= state.character then
-		state.character = character
-		state.root = nil
-		state.humanoid = nil
-		state.lastPosition = nil
-		state.lastTime = now
-		state.lastGrounded = now
-		state.lastRay = 0
-		state.gap = 0
-		state.speedTime = 0
-		state.speedPeak = 0
-		state.riseTime = 0
-		state.hoverTime = 0
-		state.clipTimes = {}
-		state.teleports = {}
-		state.lookSnaps = {}
-		state.lastLook = nil
-		if character then
-			state.root = character:FindFirstChild("HumanoidRootPart")
-			state.humanoid = character:FindFirstChildOfClass("Humanoid")
-		end
-	end
-	local root = state.root
-	local humanoid = state.humanoid
-	if not root or not humanoid or not root.Parent or humanoid.Health <= 0 then
-		state.lastPosition = nil
-		state.lastTime = now
-		state.speedTime = 0
-		state.riseTime = 0
-		state.hoverTime = 0
-		return
-	end
-	local position = root.Position
-	local previous = state.lastPosition
-	local previousTime = state.lastTime
-	state.lastPosition = position
-	state.lastTime = now
-	if not previous then
-		return
-	end
-	local dt = now - previousTime
-	if dt < 0.03 or dt > 1 then
-		state.speedTime = 0
-		state.speedPeak = 0
-		return
-	end
-	local ragdolled = character:GetAttribute("Ragdolling") == true
-	local seated = humanoid.SeatPart ~= nil
-	if ragdolled or seated then
-		state.speedTime = 0
-		state.speedPeak = 0
-		state.riseTime = 0
-		state.hoverTime = 0
-		state.teleports = {}
-		state.lastGroundTime = now
-		return
-	end
-	local delta = position - previous
-	local flatDistance = Vector3.new(delta.X, 0, delta.Z).Magnitude
-	local flatSpeed = flatDistance / dt
-	local verticalSpeed = root.AssemblyLinearVelocity.Y
-	local onGround = humanoid.FloorMaterial ~= Enum.Material.Air
-	if onGround then
-		state.lastGrounded = now
-	end
-	if flatDistance < 55 and flatSpeed >= CHEAT.speedLimit then
-		state.speedTime += dt
-		state.speedPeak = math.max(state.speedPeak, flatSpeed)
-		if state.speedTime >= CHEAT.speedTime then
-			pushEvidence(state, "speed", 4, string.format(
-				"Sustained %.0f studs/s for %.1fs (speed hack)", state.speedPeak, state.speedTime))
-		end
-	else
-		state.speedTime = 0
-		state.speedPeak = 0
-	end
-	if dt <= 0.5 and flatDistance >= CHEAT.teleportDistance then
-		if flatDistance >= CHEAT.teleportHuge then
-			pushEvidence(state, "teleport", 4, string.format(
-				"Teleported %.0f studs in %.2fs (teleport hack)", flatDistance, dt))
-		else
-			local teleports = state.teleports
-			teleports[#teleports + 1] = now
-			while #teleports > 0 and now - teleports[1] > CHEAT.teleportWindow do
-				table.remove(teleports, 1)
-			end
-			if #teleports >= CHEAT.teleportCount then
-				pushEvidence(state, "teleport", 4, string.format(
-					"%d long-range teleports within %ds (teleport hack)", #teleports, CHEAT.teleportWindow))
-			end
-		end
-	end
-	local rayParams
-	local function getRayParams()
-		if not rayParams then
-			rayParams = RaycastParams.new()
-			rayParams.FilterType = Enum.RaycastFilterType.Exclude
-			rayParams.FilterDescendantsInstances = { character }
-			rayParams.RespectCanCollide = true
-		end
-		return rayParams
-	end
-	if not onGround then
-		if verticalSpeed >= CHEAT.riseSpeed then
-			state.riseTime += dt
-			if state.riseTime >= CHEAT.riseTime then
-				pushEvidence(state, "fly", 4, string.format(
-					"Ascending in mid-air for %.1fs (fly hack)", state.riseTime))
-			end
-		else
-			state.riseTime = math.max(0, state.riseTime - dt * 0.5)
-		end
-		if now - state.lastRay >= CHEAT.rayCooldown then
-			state.lastRay = now
-			local hit = workspace:Raycast(position, Vector3.new(0, -400, 0), getRayParams())
-			state.gap = hit and (position.Y - hit.Position.Y - math.max(0, humanoid.HipHeight)) or 200
-		end
-		if state.gap > CHEAT.hoverGap and math.abs(verticalSpeed) < 6 then
-			state.hoverTime += dt
-			if state.hoverTime >= CHEAT.hoverTime then
-				pushEvidence(state, "fly", 4, string.format(
-					"Hovering %.0f studs above ground for %.1fs (fly hack)", state.gap, state.hoverTime))
-			end
-		else
-			state.hoverTime = math.max(0, state.hoverTime - dt)
-		end
-	else
-		state.riseTime = 0
-		state.hoverTime = 0
-		state.gap = 0
-	end
-	if flatDistance > 6 and flatDistance < 60 and math.abs(delta.Y) < 18 and now - (state.lastClipRay or 0) >= 0.2 then
-		state.lastClipRay = now
-		local hit = workspace:Raycast(previous, Vector3.new(delta.X, 0, delta.Z), getRayParams())
-		if hit and hit.Instance and hit.Distance < flatDistance * 0.5 then
-			local clips = state.clipTimes
-			clips[#clips + 1] = now
-			while #clips > 0 and now - clips[1] > CHEAT.clipWindow do
-				table.remove(clips, 1)
-			end
-			if #clips >= CHEAT.clipHits then
-				pushEvidence(state, "noclip", 2, string.format(
-					"Passed through solid geometry %dx in %ds", #clips, CHEAT.clipWindow))
-			end
-		end
-	end
-
-	local look = root.CFrame.LookVector
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	local prevLook = state.lastLook
-	state.lastLook = flatLook
-	if prevLook and flatLook.Magnitude > 0.01 and prevLook.Magnitude > 0.01 then
-		local turn = angleBetween(flatLook, prevLook)
-		if turn >= 35 and flatSpeed < 45 then
-			local targetName = nil
-			for _, other in ipairs(Players:GetPlayers()) do
-				if other ~= player then
-					local oc = other.Character
-					local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
-					local oh = oc and oc:FindFirstChildOfClass("Humanoid")
-					if oroot and oh and oh.Health > 0 and oc.Parent and (oc.Parent.Name == "Survivors" or oc.Parent.Name == "Killers") then
-						local toTarget = Vector3.new(oroot.Position.X - position.X, 0, oroot.Position.Z - position.Z)
-						if toTarget.Magnitude >= 8 and toTarget.Magnitude <= 220 then
-							local before = angleBetween(prevLook, toTarget)
-							local after = angleBetween(flatLook, toTarget)
-							if after <= 6 and before >= turn + 10 then
-								targetName = other.Name
-								break
-							end
-						end
-					end
-				end
-			end
-			if targetName then
-				local snaps = state.lookSnaps or {}
-				state.lookSnaps = snaps
-				snaps[#snaps + 1] = now
-				while #snaps > 0 and now - snaps[1] > 10 do
-					table.remove(snaps, 1)
-				end
-				if #snaps >= 3 then
-					pushEvidence(state, "aim-snap", 4, string.format("Character snapped onto %s without natural turn %dx (aimlock)", targetName, #snaps))
-					state.lookSnaps = {}
-				end
-			end
-		end
-	end
-end
-
 local function getNetworkTable()
 	if networkTable then
 		return networkTable
@@ -1228,23 +1016,11 @@ local function installNetworkHook(name, handler)
 	networkHooks[name] = { wrapper = wrapper, original = original, entry = entry }
 end
 
-local function uninstallNetworkHooks()
-	for name, hook in pairs(networkHooks) do
-		if hook.entry and hook.entry.Callback == hook.wrapper then
-			hook.entry.Callback = hook.original
-		end
-	end
-	networkHooks = {}
-end
-
 local function onLocalHit(total, vector, flagA, flagB)
-	if not running then
+	if not running or not isRoundActive() then
 		return
 	end
 	local now = os.clock()
-	if not isRoundActive() then
-		return
-	end
 	local localCharacter = LocalPlayer.Character
 	local localRoot = localCharacter and localCharacter:FindFirstChild("HumanoidRootPart")
 	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
@@ -1269,31 +1045,25 @@ local function onLocalHit(total, vector, flagA, flagB)
 		return
 	end
 	local cameraOffset = angleBetween(camera.CFrame.LookVector, victimRoot.Position - camera.CFrame.Position)
-	if cameraOffset <= CHEAT.aimHitCamAngle then
+	if cameraOffset <= 62 then
 		return
 	end
 	local list = localAimHits
-	list[#list + 1] = {
-		time = now,
-		text = string.format("Hit %s while aiming %.0f° away (silent aim)", victim.Name, cameraOffset),
-	}
-	while #list > 0 and now - list[1].time > CHEAT.aimHitWindow do
+	list[#list + 1] = { time = now, text = string.format("Hit %s while camera was %.0f° away (silent aim)", victim.Name, cameraOffset) }
+	while #list > 0 and now - list[1].time > 20 do
 		table.remove(list, 1)
 	end
-	if #list >= CHEAT.aimHitCount then
+	if #list >= 2 then
 		pushEvidence(getCheatState(LocalPlayer), "aim-silent", 4, list[#list].text)
 		localAimHits = {}
 	end
 end
 
 local function onStatusDamage(amount, vector)
-	if not running then
+	if not running or not isRoundActive() then
 		return
 	end
 	local now = os.clock()
-	if not isRoundActive() then
-		return
-	end
 	local hitPosition = toVector3(vector)
 	if not hitPosition then
 		return
@@ -1338,7 +1108,7 @@ local function onStatusDamage(amount, vector)
 		return
 	end
 	local offset = angleBetween(flatLook, toVictim)
-	if offset < CHEAT.remoteAimAngle then
+	if offset < 110 then
 		return
 	end
 	local killerId = candidate.player.UserId
@@ -1347,16 +1117,320 @@ local function onStatusDamage(amount, vector)
 		list = {}
 		remoteAimHits[killerId] = list
 	end
-	list[#list + 1] = {
-		time = now,
-		text = string.format("Hit %s while facing %.0f° away (aimlock / silent aim)", victim.Name, offset),
-	}
-	while #list > 0 and now - list[1].time > CHEAT.remoteAimWindow do
+	list[#list + 1] = { time = now, text = string.format("Hit %s while facing %.0f° away (aimlock/silent aim)", victim.Name, offset) }
+	while #list > 0 and now - list[1].time > 10 do
 		table.remove(list, 1)
 	end
-	if #list >= CHEAT.remoteAimCount then
+	if #list >= 3 then
 		pushEvidence(getCheatState(candidate.player), "aim-remote", 4, list[#list].text)
 		remoteAimHits[killerId] = {}
+	end
+end
+
+local function onGuestParry(playerName)
+	local player = Players:FindFirstChild(playerName)
+	if not player then return end
+	local now = os.clock()
+	local st = getCheatState(player)
+	local list = st.parryTimes
+	list[#list + 1] = now
+	while #list > 0 and now - list[1] > CHEAT.parryWindow do table.remove(list, 1) end
+	if #list >= CHEAT.parryCount then
+		pushEvidence(st, "auto-block", 4, string.format("Auto block / perfect parry abuse: %d successful Guest 1337 parries in %ds", #list, CHEAT.parryWindow))
+	end
+end
+
+local function onGuestChargeHit(playerName)
+	local player = Players:FindFirstChild(playerName)
+	if not player then return end
+	local now = os.clock()
+	local st = getCheatState(player)
+	local list = st.chargeTimes
+	list[#list + 1] = now
+	while #list > 0 and now - list[1] > CHEAT.chargeWindow do table.remove(list, 1) end
+	if #list >= CHEAT.chargeCount then
+		pushEvidence(st, "charge-abuse", 3, string.format("Guest 1337 charge hits triggered %d times in %ds (abnormal)", #list, CHEAT.chargeWindow))
+	end
+end
+
+local function scanAndHookNamedRemotes()
+	local tbl = getNetworkTable()
+	if not tbl then return end
+	for name, entry in pairs(tbl) do
+		if type(name) == "string" and type(entry) == "table" and type(entry.Callback) == "function" then
+			local parryName = string.match(name, "^(.*)1337ParryIcon$")
+			if parryName and parryName ~= "" and not networkHooks[name] then
+				installNetworkHook(name, function()
+					onGuestParry(parryName)
+				end)
+			end
+			local chargeName = string.match(name, "^(.*)On1337ChargeHit$")
+			if chargeName and chargeName ~= "" and not networkHooks[name] then
+				installNetworkHook(name, function()
+					onGuestChargeHit(chargeName)
+				end)
+			end
+		end
+	end
+end
+
+local function getPlayingAnimationNames(humanoid)
+	local names = {}
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not animator then return names end
+	local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+	if not ok or type(tracks) ~= "table" then return names end
+	for _, track in ipairs(tracks) do
+		local anim = track.Animation
+		local n = (anim and anim.Name) or track.Name or ""
+		if n ~= "" then
+			names[#names + 1] = string.lower(n)
+		end
+	end
+	return names
+end
+
+local function hasAnimName(names, needle)
+	needle = string.lower(needle)
+	for _, n in ipairs(names) do
+		if string.find(n, needle, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function nearestSurvivorTo(position, ignorePlayer)
+	local best, bestDist = nil, math.huge
+	local playersFolder = workspace:FindFirstChild("Players")
+	local survFolder = playersFolder and playersFolder:FindFirstChild("Survivors")
+	if not survFolder then return nil, nil end
+	for _, model in ipairs(survFolder:GetChildren()) do
+		local p = Players:GetPlayerFromCharacter(model)
+		if p and p ~= ignorePlayer then
+			local root = model:FindFirstChild("HumanoidRootPart")
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			if root and hum and hum.Health > 0 then
+				local d = (root.Position - position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					best = { player = p, root = root, hum = hum, model = model }
+				end
+			end
+		end
+	end
+	return best, bestDist
+end
+
+local function sampleCharacter(player, now)
+	local state = getCheatState(player)
+	local character = player.Character
+	if character ~= state.character then
+		state.character = character
+		state.root = nil
+		state.humanoid = nil
+		state.lastPosition = nil
+		state.lastTime = now
+		state.lastLook = nil
+		state.lookSnaps = {}
+		state.abilitySamples = {}
+		state.lastHealth = nil
+		state.lastMaxHealth = nil
+		state.voidRush = nil
+		if character then
+			state.root = character:FindFirstChild("HumanoidRootPart")
+			state.humanoid = character:FindFirstChildOfClass("Humanoid")
+		end
+	end
+	local root = state.root
+	local humanoid = state.humanoid
+	if not root or not humanoid or not root.Parent or humanoid.Health <= 0 then
+		state.lastPosition = nil
+		state.lastTime = now
+		state.lastLook = nil
+		state.abilitySamples = {}
+		state.voidRush = nil
+		return
+	end
+
+	local role = getRole(player)
+	local pos = root.Position
+	local look = root.CFrame.LookVector
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	local vel = root.AssemblyLinearVelocity
+	local flatSpeed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	local prevPos = state.lastPosition
+	local prevTime = state.lastTime
+	local dt = now - prevTime
+	state.lastPosition = pos
+	state.lastTime = now
+
+	-- facing snap / aimlock for non-local players (observable)
+	if player ~= LocalPlayer and prevPos and dt >= 0.03 and dt <= 0.5 then
+		local prevLook = state.lastLook
+		state.lastLook = flatLook
+		if prevLook and flatLook.Magnitude > 0.01 and prevLook.Magnitude > 0.01 then
+			local turn = angleBetween(flatLook, prevLook)
+			if turn >= 35 and flatSpeed < 45 then
+				local target = nil
+				for _, other in ipairs(Players:GetPlayers()) do
+					if other ~= player then
+						local oc = other.Character
+						local oroot = oc and oc:FindFirstChild("HumanoidRootPart")
+						local oh = oc and oc:FindFirstChildOfClass("Humanoid")
+						if oroot and oh and oh.Health > 0 and oc.Parent and (oc.Parent.Name == "Survivors" or oc.Parent.Name == "Killers") then
+							local toTarget = Vector3.new(oroot.Position.X - pos.X, 0, oroot.Position.Z - pos.Z)
+							if toTarget.Magnitude >= 8 and toTarget.Magnitude <= 220 then
+								local before = angleBetween(prevLook, toTarget)
+								local after = angleBetween(flatLook, toTarget)
+								if after <= CHEAT.aimLockAngle and before >= turn + 10 then
+									target = other.Name
+									break
+								end
+							end
+						end
+					end
+				end
+				if target then
+					local snaps = state.lookSnaps
+					snaps[#snaps + 1] = now
+					while #snaps > 0 and now - snaps[1] > CHEAT.aimLockWindow do table.remove(snaps, 1) end
+					if #snaps >= CHEAT.aimLockCount then
+						pushEvidence(state, "aim-snap", 4, string.format("Aimlock pattern: character snapped onto %s %dx without natural turn", target, #snaps))
+						state.lookSnaps = {}
+					end
+				end
+			end
+		end
+	else
+		if flatLook.Magnitude > 0.01 then
+			state.lastLook = flatLook
+		end
+	end
+
+	-- 1x1x1x1 aimbot check on MassInfection / Entanglement
+	if role == "Killers" then
+		local animNames = getPlayingAnimationNames(humanoid)
+		local usingMass = hasAnimName(animNames, "massinfection")
+		local usingEnt = hasAnimName(animNames, "entanglement") or hasAnimName(animNames, "entagle")
+		local usingVoidRush = hasAnimName(animNames, "voidrush") or hasAnimName(animNames, "void rush")
+		for _, key in ipairs({"massinfection", "entanglement", "voidrush"}) do
+			local active = (key == "massinfection" and usingMass) or (key == "entanglement" and usingEnt) or (key == "voidrush" and usingVoidRush)
+			local gate = state.abilitySamples[key .. "_gate"]
+			if active and not gate then
+				state.abilitySamples[key .. "_gate"] = true
+				local times = state.abilitySamples[key .. "_times"] or {}
+				state.abilitySamples[key .. "_times"] = times
+				times[#times + 1] = now
+				local window = (key == "voidrush") and 18 or 12
+				local limit = (key == "voidrush") and 4 or 4
+				while #times > 0 and now - times[1] > window do table.remove(times, 1) end
+				if #times >= limit then
+					local labelName = (key == "massinfection" and "Mass Infection") or (key == "entanglement" and "Entanglement") or "Void Rush"
+					pushEvidence(state, "cooldown-bypass", 4, string.format("%s used %d times in %ds (cooldown bypass)", labelName, #times, window))
+					state.abilitySamples[key .. "_times"] = {}
+				end
+			elseif not active and gate then
+				state.abilitySamples[key .. "_gate"] = false
+			end
+		end
+		if usingMass or usingEnt then
+			local key = usingMass and "massinfection" or "entanglement"
+			local sample = state.abilitySamples[key]
+			if not sample then
+				sample = { start = now, last = now, ticks = 0, lockTicks = 0, stillTicks = 0, target = nil }
+				state.abilitySamples[key] = sample
+			end
+			sample.last = now
+			sample.ticks += 1
+			if flatSpeed <= 3 then
+				sample.stillTicks += 1
+			end
+			local surv, survDist = nearestSurvivorTo(pos, player)
+			if surv and survDist <= 120 then
+				sample.target = surv.player.Name
+				local toTarget = Vector3.new(surv.root.Position.X - pos.X, 0, surv.root.Position.Z - pos.Z)
+				local aimErr = angleBetween(flatLook, toTarget)
+				local survVel = surv.root.AssemblyLinearVelocity
+				local survMove = Vector3.new(survVel.X, 0, survVel.Z).Magnitude
+				if aimErr <= 6 and survDist >= 8 then
+					sample.lockTicks += 1
+					sample.movingTargetTicks = (sample.movingTargetTicks or 0) + ((survMove > 5) and 1 or 0)
+				end
+			end
+			local duration = now - sample.start
+			if duration >= 0.8 and sample.ticks >= 6 then
+				local lockRatio = sample.lockTicks / math.max(1, sample.ticks)
+				local stillRatio = sample.stillTicks / math.max(1, sample.ticks)
+				local movingTarget = (sample.movingTargetTicks or 0) >= 3
+				if stillRatio >= 0.7 and lockRatio >= 0.8 and movingTarget then
+					local abilityName = usingMass and "Mass Infection" or "Entanglement"
+					pushEvidence(state, "aimbot-1x4", 5, string.format("Aimbot lock during %s (1x1x1x1): stood still and tracked %s perfectly for %.1fs", abilityName, sample.target or "survivor", duration))
+					state.abilitySamples[key] = nil
+				elseif duration > 2.2 then
+					state.abilitySamples[key] = nil
+				end
+			end
+		else
+			state.abilitySamples.massinfection = nil
+			state.abilitySamples.entanglement = nil
+		end
+	end
+
+	-- Guest 1337 block abuse / fake block spam
+	if role == "Survivors" then
+		local animNames = getPlayingAnimationNames(humanoid)
+		local blocking = hasAnimName(animNames, "block")
+		local gate = state.abilitySamples.block_gate
+		if blocking and not gate then
+			state.abilitySamples.block_gate = true
+			local times = state.abilitySamples.block_times or {}
+			state.abilitySamples.block_times = times
+			times[#times + 1] = now
+			while #times > 0 and now - times[1] > 15 do table.remove(times, 1) end
+			if #times >= 5 then
+				pushEvidence(state, "fake-block", 4, string.format("Guest 1337 fake/auto block spam: block used %d times in 15s", #times))
+				state.abilitySamples.block_times = {}
+			end
+		elseif not blocking and gate then
+			state.abilitySamples.block_gate = false
+		end
+	end
+
+	-- Noli Void Rush control bypass
+	if role == "Killers" then
+		local animNames = getPlayingAnimationNames(humanoid)
+		local rushing = hasAnimName(animNames, "voidrush") or hasAnimName(animNames, "void rush")
+		if rushing then
+			local vr = state.voidRush
+			if not vr then
+				vr = { start = now, last = now, lastLook = flatLook, maxTurnRate = 0, highControlTime = 0, samples = 0 }
+				state.voidRush = vr
+			end
+			local dt2 = math.max(0.03, now - vr.last)
+			local turn = 0
+			if vr.lastLook and vr.lastLook.Magnitude > 0.01 and flatLook.Magnitude > 0.01 then
+				turn = angleBetween(vr.lastLook, flatLook)
+			end
+			vr.lastLook = flatLook
+			vr.last = now
+			vr.samples += 1
+			local turnRate = turn / dt2
+			if turnRate > vr.maxTurnRate then vr.maxTurnRate = turnRate end
+			local rushTime = now - vr.start
+			local controlPercent = math.clamp((turnRate / 180) * 100, 0, 100)
+			if rushTime >= 1.5 and flatSpeed >= 25 and turnRate >= 140 then
+				vr.highControlTime += dt2
+			else
+				vr.highControlTime = math.max(0, vr.highControlTime - dt2 * 0.5)
+			end
+			if rushTime >= CHEAT.voidRushMinTime and vr.highControlTime >= 0.8 and vr.maxTurnRate >= 160 then
+				pushEvidence(state, "noli-voidrush", 5, string.format("Noli Void Rush control bypass: control stayed high (%.0f%% turn rate) after %.1fs of rush", math.clamp((vr.maxTurnRate/180)*100,0,100), rushTime))
+				vr.highControlTime = 0
+			end
+		else
+			state.voidRush = nil
+		end
 	end
 end
 
@@ -1383,7 +1457,7 @@ local function stepAimLock()
 		return
 	end
 	local change = angleBetween(previousLook, look)
-	if change < CHEAT.aimSnapAngle then
+	if change < 8 then
 		return
 	end
 	local lastInput = UserInputService:GetLastInputType()
@@ -1391,10 +1465,8 @@ local function stepAimLock()
 		or lastInput == Enum.UserInputType.Gamepad3 or lastInput == Enum.UserInputType.Gamepad4 then
 		return
 	end
-	local okDelta, mouseDelta = pcall(function()
-		return UserInputService:GetMouseDelta()
-	end)
-	if not okDelta or typeof(mouseDelta) ~= "Vector2" or mouseDelta.Magnitude > CHEAT.aimSnapMouse then
+	local okDelta, mouseDelta = pcall(function() return UserInputService:GetMouseDelta() end)
+	if not okDelta or typeof(mouseDelta) ~= "Vector2" or mouseDelta.Magnitude > 4 then
 		return
 	end
 	local cameraPosition = camera.CFrame.Position
@@ -1411,7 +1483,7 @@ local function stepAimLock()
 					if toTarget.Magnitude < 320 then
 						local errorNow = angleBetween(look, toTarget)
 						local errorBefore = angleBetween(previousLook, toTarget)
-						if errorNow <= CHEAT.aimLockAngle and errorBefore >= change + 3 then
+						if errorNow <= 4 and errorBefore >= change + 3 then
 							lockedName = p.Name
 							break
 						end
@@ -1426,12 +1498,9 @@ local function stepAimLock()
 	local now = os.clock()
 	local snaps = aimMonitor.snapTimes
 	snaps[#snaps + 1] = now
-	while #snaps > 0 and now - snaps[1] > CHEAT.aimLockWindow do
-		table.remove(snaps, 1)
-	end
+	while #snaps > 0 and now - snaps[1] > CHEAT.aimLockWindow do table.remove(snaps, 1) end
 	if #snaps >= CHEAT.aimLockCount then
-		pushEvidence(getCheatState(LocalPlayer), "aim-lock", 4, string.format(
-			"Camera snapped onto %s without mouse movement %dx (aimlock)", lockedName, #snaps))
+		pushEvidence(getCheatState(LocalPlayer), "aim-lock-local", 4, string.format("Local aimlock: camera snapped onto %s without mouse movement %dx", lockedName, #snaps))
 		aimMonitor.snapTimes = {}
 	end
 end
@@ -1445,13 +1514,9 @@ local function cheatTick()
 		lastHookAttempt = now
 		installNetworkHook("Hit", onLocalHit)
 		installNetworkHook("StatusDamage", onStatusDamage)
+		scanAndHookNamedRemotes()
 	end
 	stepGenerators(now)
-	for _, player in ipairs(Players:GetPlayers()) do
-		if player.Character then
-			pcall(sampleCharacter, player, now)
-		end
-	end
 end
 
 local function getCheatReport(player, data)
@@ -1476,30 +1541,7 @@ local function getCheatReport(player, data)
 		end
 	end
 	state.events = kept
-	if data then
-		local flags = {}
-		local wins = (data.survivorWins or 0) + (data.killerWins or 0)
-		if (data.survivorWins or 0) < 0 or (data.survivorLosses or 0) < 0 or (data.killerWins or 0) < 0
-			or (data.killerLosses or 0) < 0 or (data.kills or 0) < 0 then
-			flags[#flags + 1] = { weight = 4, text = "Impossible negative match statistics" }
-		end
-		if data.timePlayed and data.timePlayed > 0 and wins >= 20 and data.timePlayed < wins * 15 then
-			flags[#flags + 1] = {
-				weight = 2,
-				text = string.format("%d wins with only %s of playtime", wins, formatDuration(data.timePlayed)),
-			}
-		end
-		if data.kills and data.killerMatches and data.kills > data.killerMatches * 6 + 15 then
-			flags[#flags + 1] = {
-				weight = 2,
-				text = string.format("%d kills in %d killer matches", data.kills, data.killerMatches),
-			}
-		end
-		state.statsFlags = flags
-	end
-	for _, flag in ipairs(state.statsFlags) do
-		consider(flag.weight, flag.text)
-	end
+
 	local remembered = rememberedCheaters[tostring(player.UserId)]
 	if remembered then
 		consider(0, "Previously flagged: " .. remembered.reason)
@@ -1507,6 +1549,7 @@ local function getCheatReport(player, data)
 			score = 3
 		end
 	end
+
 	local verdict, label, colorKey
 	if score == 0 then
 		verdict, label, colorKey = "clean", "No cheat signs", "green"
@@ -1515,6 +1558,7 @@ local function getCheatReport(player, data)
 	else
 		verdict, label, colorKey = "cheating", "Cheat proof detected", "red"
 	end
+
 	if verdict == "cheating" and not remembered then
 		local proof = {}
 		for _, reason in ipairs(reasons) do
@@ -1531,6 +1575,7 @@ local function getCheatReport(player, data)
 		saveCheaterMemory()
 		remembered = rememberedCheaters[tostring(player.UserId)]
 	end
+
 	return {
 		verdict = verdict,
 		label = label,
@@ -1546,25 +1591,28 @@ local function isPlayerFlagged(player)
 end
 
 track(Players.PlayerRemoving:Connect(function(player)
-	local state = cheatStates[player.UserId]
-	if state then
-		state.character = nil
-		state.root = nil
-		state.humanoid = nil
-		state.lastPosition = nil
-		state.teleports = {}
-		state.clipTimes = {}
+	local st = cheatStates[player.UserId]
+	if st then
+		st.character = nil
+		st.root = nil
+		st.humanoid = nil
+		st.lastPosition = nil
+		st.lookSnaps = {}
+		st.parryTimes = {}
+		st.chargeTimes = {}
 	end
 	remoteAimHits[player.UserId] = nil
 end))
 
 track(RunService.Heartbeat:Connect(function()
 	pcall(stepStaminaMonitor)
+	pcall(cheatTick)
 end))
 
 track(RunService.RenderStepped:Connect(function()
 	pcall(stepAimLock)
 end))
+
 
 local function resolveRequirement(requirement, player, current)
 	if type(requirement) == "number" then
@@ -2273,7 +2321,7 @@ local function buildTextReport(data)
 	else
 		kv("Signs", "None")
 	end
-	kv("Method", "Client-side movement and profile analysis")
+	kv("Method", "Client-side Forsaken proof checks (stamina, generators, Guest 1337, 1x1x1x1, Noli)")
 	add("")
 
 	add("  [ GENERAL ]")
@@ -2867,14 +2915,14 @@ local function buildMarkdownReport(data)
 	add("")
 	add("**Verdict:** " .. data.cheat.label .. "  ")
 	add("**Risk score:** " .. formatNumber(data.cheat.score) .. "  ")
-	add("**Method:** Client-side movement and profile analysis")
+	add("**Method:** Client-side Forsaken proof checks (stamina, generators, Guest 1337, 1x1x1x1, Noli)")
 	add("")
 	if #data.cheat.reasons > 0 then
 		for _, reason in ipairs(data.cheat.reasons) do
 			add("- " .. reason)
 		end
 	else
-		add("No speed, flight, teleport, noclip or stat anomalies observed.")
+		add("No stamina, generator, Guest 1337, 1x1x1x1, or Noli exploit signs observed.")
 	end
 	add("")
 
@@ -3087,6 +3135,7 @@ local state = {
     signature = "",
     format = "txt",
     showcase = false,
+    strongestUserId = nil,
 }
 
 local cursorY = 0
@@ -3098,6 +3147,37 @@ local function getSelectedPlayer()
     if p and p.Parent then return p end
     state.selectedUserId = LocalPlayer.UserId
     return LocalPlayer
+end
+
+local function computeStrengthScore(data)
+    if not data then return 0 end
+    local score = 0
+    score += (tonumber(data.killerWins) or 0) * 35
+    score += (tonumber(data.survivorWins) or 0) * 20
+    score += (tonumber(data.kills) or 0) * 8
+    score += (tonumber(data.totalKillerLevels) or 0) * 4
+    score += (tonumber(data.totalSurvivorLevels) or 0) * 2
+    score += (tonumber(data.objectivesCompleted) or 0) * 1
+    score += math.floor((tonumber(data.timePlayed) or 0) / 3600) * 6
+    score += (tonumber(data.achievementsDone) or 0) * 2
+    return score
+end
+
+local function updateStrongestPlayer()
+    local bestId, bestScore = nil, -1
+    for _, p in ipairs(Players:GetPlayers()) do
+        local ok, data = pcall(collect, p)
+        if ok and data then
+            local score = computeStrengthScore(data)
+            if score > bestScore then
+                bestScore = score
+                bestId = p.UserId
+            end
+        end
+    end
+    state.strongestUserId = bestId
+    state.strongestScore = bestScore
+    return bestId
 end
 
 local guiParent
@@ -3653,7 +3733,7 @@ local sourceLbl = label({
 })
 scr.nameLbl, scr.userLbl, scr.sourceLbl = nameLbl, userLbl, sourceLbl
 
-local function miniBlock(parent, x, w, caption)
+local function miniBlock(parent, x, w, caption, imageId)
     local f = make("Frame", {
         Position = UDim2.fromOffset(x, 14),
         Size = UDim2.fromOffset(w, 60),
@@ -3663,19 +3743,33 @@ local function miniBlock(parent, x, w, caption)
     }, { Parent = parent })
     corner(f, 10)
     stroke(f, C.border, 1)
+    if imageId then
+        local ic = make("ImageLabel", {
+            Position = UDim2.fromOffset(8, 8),
+            Size = UDim2.fromOffset(12, 12),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Image = imageId,
+            ImageColor3 = C.sub,
+            ScaleType = Enum.ScaleType.Fit,
+            ZIndex = 5,
+            Parent = f,
+        })
+    end
     label({
-        Position = UDim2.fromOffset(0, 9),
-        Size = UDim2.new(1, 0, 0, 12),
+        Position = UDim2.fromOffset(imageId and 24 or 0, 9),
+        Size = UDim2.new(1, imageId and -28 or 0, 0, 12),
         Text = caption,
         Font = FONT_B,
         TextSize = 9,
         TextColor3 = C.dim,
+        TextXAlignment = imageId and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
         ZIndex = 5,
         Parent = f,
     })
     local value = label({
-        Position = UDim2.fromOffset(4, 26),
-        Size = UDim2.new(1, -8, 0, 22),
+        Position = UDim2.fromOffset(6, 26),
+        Size = UDim2.new(1, -12, 0, 22),
         Text = "-",
         Font = FONT_B,
         TextSize = 14,
@@ -3687,9 +3781,36 @@ local function miniBlock(parent, x, w, caption)
     return value
 end
 
-scr.statPlaytime = miniBlock(playerCard, 314, 166, "PLAYTIME")
-scr.statWins = miniBlock(playerCard, 488, 84, "WINS")
-scr.statKills = miniBlock(playerCard, 580, 84, "KILLS")
+scr.statPlaytime = miniBlock(playerCard, 314, 166, "PLAYTIME", ICON_CLOCK)
+scr.statWins = miniBlock(playerCard, 488, 84, "WINS", ICON_TROPHY)
+scr.statKills = miniBlock(playerCard, 580, 84, "KILLS", ICON_SWORDS)
+for _, info in ipairs({
+    {caption = "PLAYTIME", img = ICON_CLOCK},
+    {caption = "WINS", img = ICON_TROPHY},
+    {caption = "KILLS", img = ICON_SWORDS},
+}) do
+    for _, d in ipairs(playerCard:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Text == info.caption and d.Parent and d.Parent:IsA("Frame") then
+            local has = false
+            for _, c in ipairs(d.Parent:GetChildren()) do
+                if c:IsA("ImageLabel") and c.Image == info.img then has = true break end
+            end
+            if not has then
+                local ic = Instance.new("ImageLabel")
+                ic.Position = UDim2.fromOffset(8, 8)
+                ic.Size = UDim2.fromOffset(12, 12)
+                ic.BackgroundTransparency = 1
+                ic.BorderSizePixel = 0
+                ic.Image = info.img
+                ic.ImageColor3 = C.sub
+                ic.ScaleType = Enum.ScaleType.Fit
+                ic.ZIndex = 5
+                ic.Parent = d.Parent
+            end
+            break
+        end
+    end
+end
 
 local TABS = {
     { id = "General", label = "General" },
@@ -4429,7 +4550,7 @@ local function addCheatSection(data)
         label({
             Position = UDim2.fromOffset(14, 66),
             Size = UDim2.fromOffset(W - 28, 16),
-            Text = "No speed, flight, teleport, noclip or stat anomalies observed",
+            Text = "No stamina, generator, Guest 1337, 1x1x1x1, or Noli exploit signs observed",
             Font = FONT_R,
             TextSize = 11,
             TextColor3 = C.dim,
@@ -4463,7 +4584,7 @@ local function renderGeneral(data)
         addNote("Some values are hidden by this player's privacy settings (" .. table.concat(data.hiddenFlags, ", ") .. ").")
     end
 
-    addSection("Cheat Detection", "Client-side movement and profile analysis")
+    addSection("Cheat Detection", "Forsaken proof-based checks")
     addCheatSection(data)
 
     addSection("Overview", data.isLocal and "Your profile" or "Replicated profile")
@@ -5284,6 +5405,7 @@ function renderPlayerList()
             shown += 1
             local selected = p.UserId == state.selectedUserId
             local flagged = isPlayerFlagged(p)
+            local strongest = state.strongestUserId == p.UserId
             local item = make("TextButton", {
                 Name = "Player_" .. p.UserId,
                 Position = UDim2.fromOffset(0, y),
@@ -5295,7 +5417,9 @@ function renderPlayerList()
                 Parent = playerList,
             })
             corner(item, 10)
-            local st = stroke(item, selected and C.accent or C.border, selected and 1.5 or 1, selected and 0 or 0.25)
+            local borderColor = strongest and C.purple or (selected and C.accent or C.border)
+            local borderThickness = (strongest or selected) and 1.8 or 1
+            local st = stroke(item, borderColor, borderThickness, (selected or strongest) and 0 or 0.25)
             local bgNormal = selected and C.accentDim or C.card
             local bgHover = selected and Color3.fromRGB(66, 66, 66) or C.cardHi
             hoverColor(item, bgNormal, bgHover)
@@ -5373,11 +5497,31 @@ function renderPlayerList()
                 scr.showToast("Clipboard is not available", C.red, 2)
             end))
 
-            if flagged or p == LocalPlayer then
+            if strongest then
+                local topTag = make("Frame", {
+                    Position = UDim2.new(1, -6, 0, 4),
+                    AnchorPoint = Vector2.new(1, 0),
+                    Size = UDim2.fromOffset(30, 14),
+                    BackgroundColor3 = C.purple,
+                    BorderSizePixel = 0,
+                    Parent = item,
+                })
+                corner(topTag, 5)
+                label({
+                    Size = UDim2.fromScale(1, 1),
+                    Text = "TOP",
+                    Font = FONT_B,
+                    TextSize = 8,
+                    TextColor3 = Color3.fromRGB(20, 10, 30),
+                    Parent = topTag,
+                })
+            end
+            if flagged or (p == LocalPlayer and not flagged) then
                 local tagText = flagged and "CHEATER" or "YOU"
                 local tagW = flagged and 52 or 30
+                local yOff = strongest and 20 or 4
                 local tag = make("Frame", {
-                    Position = UDim2.new(1, -6, 0, 4),
+                    Position = UDim2.new(1, -6, 0, yOff),
                     AnchorPoint = Vector2.new(1, 0),
                     Size = UDim2.fromOffset(tagW, 14),
                     BackgroundColor3 = flagged and C.text or C.accent,
@@ -5450,6 +5594,8 @@ function refreshUI(resetScroll)
     state.signature = signatureOf(data)
     lastTimeRefresh = os.clock()
     lastShownPlaytime = data.timePlayed
+    pcall(updateStrongestPlayer)
+    renderPlayerList()
     updateHeader(data)
     updateTabs()
     clearContent()
