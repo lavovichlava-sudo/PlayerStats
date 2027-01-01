@@ -352,8 +352,8 @@ local function calculateLevel(xp)
 		current = 0
 	end
 	while current >= need do
-		current -= need
-		level += 1
+		current = current - (need)
+		level = level + (1)
 		need = level * 10 + 100
 	end
 	return level, current, need
@@ -552,7 +552,7 @@ end
 local function detectorStatusLines()
 	local lines = {}
 	local hookCount = 0
-	for _ in pairs(networkHooks) do hookCount += 1 end
+	for _ in pairs(networkHooks) do hookCount = hookCount + (1) end
 	detectorStatus.activeHooks = hookCount
 	lines[#lines + 1] = "Stamina(local): " .. tostring(detectorStatus.staminaModule)
 	lines[#lines + 1] = "Network hooks: " .. tostring(detectorStatus.networkHooks) .. " (" .. tostring(hookCount) .. " active)"
@@ -906,7 +906,7 @@ local function stepStaminaMonitor()
 	end
 
 	if not protected and stamina <= minStamina + 0.01 and flatSpeed > 18 and moving then
-		staminaMonitor.emptyTime += dt
+		staminaMonitor.emptyTime = staminaMonitor.emptyTime + (dt)
 		if staminaMonitor.emptyTime >= 0.45 and not staminaMonitor.flaggedEmpty then
 			staminaMonitor.flaggedEmpty = true
 			pushEvidence(state, "stamina", 4, string.format("Sprinting at 0 stamina for %.1fs (stamina hack)", staminaMonitor.emptyTime))
@@ -928,7 +928,7 @@ local function stepStaminaMonitor()
 		if staminaMonitor.sprintTime <= 0 then
 			staminaMonitor.sprintStartStamina = stamina
 		end
-		staminaMonitor.sprintTime += dt
+		staminaMonitor.sprintTime = staminaMonitor.sprintTime + (dt)
 		local drop = staminaMonitor.sprintStartStamina - stamina
 		if drop > 1.2 then
 			staminaMonitor.sprintTime = 0
@@ -1172,7 +1172,7 @@ local function stepGenerators(now)
 	end
 	scanGeneratorInstances(now)
 	local gCount = 0
-	for _ in pairs(generatorInstances) do gCount += 1 end
+	for _ in pairs(generatorInstances) do gCount = gCount + (1) end
 	detectorStatus.generatorCount = gCount
 	detectorStatus.lastGeneratorScan = now
 	for _, bag in pairs(props) do
@@ -1329,7 +1329,7 @@ local function onStatusDamage(amount, vector)
 		if root and humanoid and humanoid.Health > 0 then
 			local distance = (root.Position - victimRoot.Position).Magnitude
 			if distance <= 40 then
-				nearbyCount += 1
+				nearbyCount = nearbyCount + (1)
 			end
 			local killer = Players:GetPlayerFromCharacter(model)
 			if killer and killer ~= victim and distance <= 32 and distance < candidateDistance then
@@ -1873,9 +1873,9 @@ local function sampleCharacter(player, now)
 				state.abilitySamples[key] = sample
 			end
 			sample.last = now
-			sample.ticks += 1
+			sample.ticks = sample.ticks + (1)
 			if flatSpeed <= 3 then
-				sample.stillTicks += 1
+				sample.stillTicks = sample.stillTicks + (1)
 			end
 			local surv, survDist = nearestSurvivorTo(pos, player)
 			if surv and survDist <= 140 then
@@ -1885,7 +1885,7 @@ local function sampleCharacter(player, now)
 				local survVel = surv.root.AssemblyLinearVelocity
 				local survMove = Vector3.new(survVel.X, 0, survVel.Z).Magnitude
 				if aimErr <= 6 and survDist >= 8 then
-					sample.lockTicks += 1
+					sample.lockTicks = sample.lockTicks + (1)
 					if survMove > 4 then
 						sample.movingTargetTicks = (sample.movingTargetTicks or 0) + 1
 					end
@@ -1948,14 +1948,14 @@ local function sampleCharacter(player, now)
 			end
 			vr.lastLook = flatLook
 			vr.last = now
-			vr.samples += 1
+			vr.samples = vr.samples + (1)
 			local turnRate = turn / dt2
 			if turnRate > vr.maxTurnRate then vr.maxTurnRate = turnRate end
 			local rushTime = now - vr.start
 			local controlPercent = math.clamp((turnRate / 180) * 100, 0, 100)
 			-- legit Void Rush loses control as it goes; cheater keeps high control late into rush
 			if rushTime >= 1.5 and flatSpeed >= 24 and turnRate >= 140 then
-				vr.highControlTime += dt2
+				vr.highControlTime = vr.highControlTime + (dt2)
 			else
 				vr.highControlTime = math.max(0, vr.highControlTime - dt2 * 0.5)
 			end
@@ -2057,7 +2057,7 @@ local function cheatTick()
 		installNetworkHook("UseActorAbility", onUseActorAbility)
 		scanAndHookNamedRemotes()
 		local hookCount = 0
-		for _ in pairs(networkHooks) do hookCount += 1 end
+		for _ in pairs(networkHooks) do hookCount = hookCount + (1) end
 		if networkTable then
 			detectorStatus.networkHooks = "active"
 		elseif detectorStatus.networkHooks == "not checked" then
@@ -2086,7 +2086,7 @@ local function getCheatReport(player, data)
 			end
 		end
 		reasons[#reasons + 1] = text
-		score += weight
+		score = score + (weight)
 		evidence[#evidence + 1] = { text = text, weight = weight, kind = kind or "unknown", age = t and math.max(0, math.floor(now - t)) or 0 }
 	end
 	local kept = {}
@@ -2175,7 +2175,7 @@ local function isPlayerFlagged(player)
 	local score = 0
 	for _, event in ipairs(state.events) do
 		if now - event.time <= CHEAT.evidenceTtl then
-			score += event.weight
+			score = score + (event.weight)
 		end
 	end
 	return score >= 3
@@ -2551,13 +2551,13 @@ local function collect(player)
 
 	local totalSurvivorLevels, totalKillerLevels = 0, 0
 	for _, character in ipairs(data.survivors) do
-		totalSurvivorLevels += character.level
+		totalSurvivorLevels = totalSurvivorLevels + (character.level)
 		if character.id == data.equippedSurvivor then
 			data.equippedSurvivorInfo = character
 		end
 	end
 	for _, character in ipairs(data.killers) do
-		totalKillerLevels += character.level
+		totalKillerLevels = totalKillerLevels + (character.level)
 		if character.id == data.equippedKiller then
 			data.equippedKillerInfo = character
 		end
@@ -2585,10 +2585,10 @@ local function collect(player)
 				end
 			end
 			if completed then
-				categoryState.done += 1
-				achievementDone += 1
+				categoryState.done = categoryState.done + (1)
+				achievementDone = achievementDone + (1)
 			end
-			achievementTotal += 1
+			achievementTotal = achievementTotal + (1)
 			categoryState.items[#categoryState.items + 1] = {
 				name = def.name,
 				title = def.title,
@@ -3088,7 +3088,7 @@ local function jsonEncode(value, indent)
 	local count = #value
 	local keyCount = 0
 	for key in pairs(value) do
-		keyCount += 1
+		keyCount = keyCount + (1)
 		if type(key) ~= "number" or key < 1 or key > count or key % 1 ~= 0 then
 			isArray = false
 		end
@@ -3785,14 +3785,14 @@ end
 local function computeStrengthScore(data)
     if not data then return 0 end
     local score = 0
-    score += (tonumber(data.killerWins) or 0) * 35
-    score += (tonumber(data.survivorWins) or 0) * 20
-    score += (tonumber(data.kills) or 0) * 8
-    score += (tonumber(data.totalKillerLevels) or 0) * 4
-    score += (tonumber(data.totalSurvivorLevels) or 0) * 2
-    score += (tonumber(data.objectivesCompleted) or 0) * 1
-    score += math.floor((tonumber(data.timePlayed) or 0) / 3600) * 6
-    score += (tonumber(data.achievementsDone) or 0) * 2
+    score = score + ((tonumber(data.killerWins) or 0) * 35)
+    score = score + ((tonumber(data.survivorWins) or 0) * 20)
+    score = score + ((tonumber(data.kills) or 0) * 8)
+    score = score + ((tonumber(data.totalKillerLevels) or 0) * 4)
+    score = score + ((tonumber(data.totalSurvivorLevels) or 0) * 2)
+    score = score + ((tonumber(data.objectivesCompleted) or 0) * 1)
+    score = score + (math.floor((tonumber(data.timePlayed) or 0) / 3600) * 6)
+    score = score + ((tonumber(data.achievementsDone) or 0) * 2)
     return score
 end
 
@@ -4543,7 +4543,7 @@ local toastLbl = label({
 })
 scr.toast = toast
 local function showToast(text, color, duration)
-    toastToken += 1
+    toastToken = toastToken + (1)
     local myToken = toastToken
     local textW = TextService:GetTextSize(text, 12, FONT_M, Vector2.new(600, 100)).X
     toast.Size = UDim2.fromOffset(math.clamp(math.ceil(textW) + 40, 180, 640), 38)
@@ -4576,7 +4576,7 @@ local function finishContent()
 end
 
 local function addSection(title, subtitle)
-    cursorY += 6
+    cursorY = cursorY + (6)
     label({
         Position = UDim2.fromOffset(2, cursorY),
         Size = UDim2.fromOffset(W - 210, 20),
@@ -4608,7 +4608,7 @@ local function addSection(title, subtitle)
         BorderSizePixel = 0,
         Parent = scroll,
     })
-    cursorY += 32
+    cursorY = cursorY + (32)
 end
 
 local function addNote(text)
@@ -4624,7 +4624,7 @@ local function addNote(text)
         TextWrapped = true,
         Parent = scroll,
     })
-    cursorY += 36
+    cursorY = cursorY + (36)
 end
 
 local function addEmptyCard(text)
@@ -4645,7 +4645,7 @@ local function addEmptyCard(text)
         TextColor3 = C.dim,
         Parent = card,
     })
-    cursorY += 62
+    cursorY = cursorY + (62)
 end
 
 local function addStatCards(items, cols)
@@ -4735,7 +4735,7 @@ local function addStatCards(items, cols)
             end
         end
     end
-    cursorY += rows * cardH + math.max(0, rows - 1) * gap + 12
+    cursorY = cursorY + (rows * cardH + math.max(0, rows - 1) * gap + 12)
 end
 
 local function addInfoCard(rows)
@@ -4756,9 +4756,9 @@ local function addInfoCard(rows)
     local h = 12
     for _, row in ipairs(rows) do
         local rh = rowHeight(row)
-        h += rh
+        h = h + (rh)
     end
-    h += 4
+    h = h + (4)
     local card = make("Frame", {
         Position = UDim2.fromOffset(0, cursorY),
         Size = UDim2.fromOffset(W, h),
@@ -4806,9 +4806,9 @@ local function addInfoCard(rows)
                 Parent = card,
             })
         end
-        y += rh
+        y = y + (rh)
     end
-    cursorY += h + 12
+    cursorY = cursorY + (h + 12)
 end
 
 local function measureText(text, size, font)
@@ -4832,7 +4832,7 @@ local function addChipsBlock(items, emptyText)
         local w = math.ceil(measureText(text, 11, FONT_M)) + 18
         if x > 0 and x + w > W - 4 then
             x = 0
-            y += chipH + gapY
+            y = y + (chipH + gapY)
         end
         local chip = make("Frame", {
             Position = UDim2.fromOffset(x, startY + y),
@@ -4853,7 +4853,7 @@ local function addChipsBlock(items, emptyText)
             TextColor3 = item.highlight and C.text or C.text,
             Parent = chip,
         })
-        x += w + gapX
+        x = x + (w + gapX)
     end
     cursorY = startY + y + chipH + 12
 end
@@ -4885,10 +4885,10 @@ local function layoutChips(items, maxWidth)
         if w > maxWidth then w = maxWidth end
         if x > 0 and x + w > maxWidth then
             x = 0
-            y += CHIP_H + CHIP_GAP_Y
+            y = y + (CHIP_H + CHIP_GAP_Y)
         end
         pos[#pos + 1] = { x = x, y = y, w = w, item = item }
-        x += w + CHIP_GAP_X
+        x = x + (w + CHIP_GAP_X)
     end
     if #items == 0 then return pos, 0 end
     return pos, y + CHIP_H
@@ -5002,7 +5002,7 @@ local function renderCharacterCard(c, kind)
     })
     local subText = "Level " .. c.level .. "  -  " .. kind
     if c.class then
-        subText ..= "  -  " .. c.class
+        subText = subText .. ("  -  " .. c.class)
     end
     label({
         Position = UDim2.fromOffset(padX + 54, 30),
@@ -5141,7 +5141,7 @@ local function renderCharacterCard(c, kind)
         })
     end
 
-    cursorY += cardH + 10
+    cursorY = cursorY + (cardH + 10)
 end
 
 local function addCheatSection(data)
@@ -5244,7 +5244,7 @@ local function addCheatSection(data)
             TextWrapped = true,
             Parent = card,
         })
-        y += emptyRemembered and 34 or 18
+        y = y + (emptyRemembered and 34 or 18)
     else
         for index, reason in ipairs(reasons) do
             label({
@@ -5259,7 +5259,7 @@ local function addCheatSection(data)
                 Parent = card,
             })
         end
-        y += #reasons * 20
+        y = y + (#reasons * 20)
     end
     if #status > 0 then
         label({
@@ -5286,7 +5286,7 @@ local function addCheatSection(data)
             })
         end
     end
-    cursorY += cardH + 8
+    cursorY = cursorY + (cardH + 8)
 end
 
 local function renderGeneral(data)
@@ -5667,7 +5667,7 @@ local function renderCurrency(data)
                         Parent = card,
                     })
                 end
-                cursorY += 46 + #rows * 26 + 8 + 10
+                cursorY = cursorY + (46 + #rows * 26 + 8 + 10)
             end
         end
     end
@@ -5744,7 +5744,7 @@ local function renderAchievements(data)
         Parent = head,
     })
     progressFrame(head, 14, 56, W - 28, 6, ratio, C.gold, C.accent2)
-    cursorY += 86
+    cursorY = cursorY + (86)
 
     for _, cat in ipairs(data.achievements) do
         local count = #cat.items
@@ -5771,9 +5771,9 @@ local function renderAchievements(data)
                 TextXAlignment = Enum.TextXAlignment.Right,
                 Parent = scroll,
             })
-            cursorY += 20
+            cursorY = cursorY + (20)
             progressFrame(scroll, 0, cursorY, W, 3, catRatio, C.green, C.accent2)
-            cursorY += 9
+            cursorY = cursorY + (9)
 
             local rowH = 42
             local cardH = 6 + count * rowH + 4
@@ -5847,7 +5847,7 @@ local function renderAchievements(data)
                     })
                 end
             end
-            cursorY += cardH + 12
+            cursorY = cursorY + (cardH + 12)
         end
     end
 end
@@ -5925,7 +5925,7 @@ local function renderQuests(data)
             local ratio = o.target > 0 and (o.current / o.target) or (o.completed and 1 or 0)
             progressFrame(card, 14, y + 19, W - 28, 4, ratio, C.accent2, C.accent)
         end
-        cursorY += cardH + 10
+        cursorY = cursorY + (cardH + 10)
     end
 end
 
@@ -5983,10 +5983,10 @@ local function renderMisc(data)
             if w > W - 4 then w = W - 4 end
             if x > 0 and x + w > W - 4 then
                 x = 0
-                y += CHIP_H + CHIP_GAP_Y
+                y = y + (CHIP_H + CHIP_GAP_Y)
             end
             placed[#placed + 1] = { x = x, y = y, w = w, item = it }
-            x += w + CHIP_GAP_X
+            x = x + (w + CHIP_GAP_X)
         end
         for _, p in ipairs(placed) do
             drawChip(scroll, p.item, p.x, startY + p.y, p.w, CHIP_H)
@@ -6052,7 +6052,7 @@ local function renderCredits()
         TextXAlignment = Enum.TextXAlignment.Left,
         Parent = creditCard,
     })
-    cursorY += 96
+    cursorY = cursorY + (96)
 end
 
 local function updateHeader(data)
@@ -6138,7 +6138,7 @@ function renderPlayerList()
             or p.Name:lower():find(q, 1, true) ~= nil
             or p.DisplayName:lower():find(q, 1, true) ~= nil
         if matches then
-            shown += 1
+            shown = shown + (1)
             local selected = p.UserId == state.selectedUserId
             local flagged = isPlayerFlagged(p)
             local strongest = state.strongestUserId == p.UserId
@@ -6283,7 +6283,7 @@ function renderPlayerList()
                 end
             end))
             if selected and st then st.Transparency = 0 end
-            y += 58
+            y = y + (58)
         end
     end
     if y == 0 then
@@ -6628,7 +6628,7 @@ task.spawn(function()
         for _, player in ipairs(Players:GetPlayers()) do
             if player.Character then
                 local okSample = pcall(sampleCharacter, player, now)
-                if okSample then sampled += 1 end
+                if okSample then sampled = sampled + (1) end
             end
         end
         detectorStatus.sampledPlayers = sampled
