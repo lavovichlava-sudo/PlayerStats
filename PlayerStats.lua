@@ -1,4 +1,3 @@
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -1290,7 +1289,7 @@ local function onLocalHit(total, vector, flagA, flagB)
 		return
 	end
 	local list = localAimHits
-	list[#list + 1] = { time = now, text = string.format("Hit %s while camera was %.0f° away (silent aim)", victim.Name, cameraOffset) }
+	list[#list + 1] = { time = now, text = string.format("Hit %s while camera was %.0f deg away (silent aim)", victim.Name, cameraOffset) }
 	while #list > 0 and now - list[1].time > 20 do
 		table.remove(list, 1)
 	end
@@ -1358,7 +1357,7 @@ local function onStatusDamage(amount, vector)
 		list = {}
 		remoteAimHits[killerId] = list
 	end
-	list[#list + 1] = { time = now, text = string.format("Hit %s while facing %.0f° away (aimlock/silent aim)", victim.Name, offset) }
+	list[#list + 1] = { time = now, text = string.format("Hit %s while facing %.0f deg away (aimlock/silent aim)", victim.Name, offset) }
 	while #list > 0 and now - list[1] > 10 do
 		table.remove(list, 1)
 	end
@@ -1740,7 +1739,7 @@ local function sampleCharacter(player, now)
 			end
 			if (state.spinAccum or 0) >= 0.35 and (now - (state.lastSpinFlag or 0)) > 5 then
 				state.lastSpinFlag = now
-				pushEvidence(state, "spinbot", 4, string.format("Spinbot/aim jitter: turn rate ~%.0f°/s sustained (%.2fs)", turnRate, state.spinAccum))
+				pushEvidence(state, "spinbot", 4, string.format("Spinbot/aim jitter: turn rate ~%.0f deg/s sustained (%.2fs)", turnRate, state.spinAccum))
 				state.spinAccum = 0
 			end
 		end
@@ -3734,10 +3733,10 @@ local function buildMarkdownReport(data)
 end
 
 local SAVE_FORMATS = {
-	{ id = "txt", label = "TXT", menu = "TXT  ·  plain text", ext = "txt", builder = buildTextReport },
-	{ id = "json", label = "JSON", menu = "JSON  ·  structured data", ext = "json", builder = buildJsonReport },
-	{ id = "csv", label = "CSV", menu = "CSV  ·  spreadsheet table", ext = "csv", builder = buildCsvReport },
-	{ id = "md", label = "MD", menu = "MD  ·  Markdown report", ext = "md", builder = buildMarkdownReport },
+	{ id = "txt", label = "TXT", menu = "TXT  -  plain text", ext = "txt", builder = buildTextReport },
+	{ id = "json", label = "JSON", menu = "JSON  -  structured data", ext = "json", builder = buildJsonReport },
+	{ id = "csv", label = "CSV", menu = "CSV  -  spreadsheet table", ext = "csv", builder = buildCsvReport },
+	{ id = "md", label = "MD", menu = "MD  -  Markdown report", ext = "md", builder = buildMarkdownReport },
 }
 
 local function getSaveFormat(id)
@@ -4929,11 +4928,11 @@ local function renderCharacterCard(c, kind)
     local skinChips = {}
     local hasEquippedChip = false
     for _, s in ipairs(c.ownedSkins) do
-        skinChips[#skinChips + 1] = { text = s.name .. (s.equipped and "  ★ Equipped" or ""), highlight = s.equipped }
+        skinChips[#skinChips + 1] = { text = s.name .. (s.equipped and "  * Equipped" or ""), highlight = s.equipped }
         if s.equipped then hasEquippedChip = true end
     end
     if c.equippedId ~= "" and not hasEquippedChip then
-        table.insert(skinChips, 1, { text = c.equippedName .. "  ★ Equipped", highlight = true })
+        table.insert(skinChips, 1, { text = c.equippedName .. "  * Equipped", highlight = true })
     end
     local positions, chipsH = layoutChips(skinChips, availW - 4)
 
@@ -5001,9 +5000,9 @@ local function renderCharacterCard(c, kind)
         TextTruncate = Enum.TextTruncate.AtEnd,
         Parent = card,
     })
-    local subText = "Level " .. c.level .. "  ·  " .. kind
+    local subText = "Level " .. c.level .. "  -  " .. kind
     if c.class then
-        subText ..= "  ·  " .. c.class
+        subText ..= "  -  " .. c.class
     end
     label({
         Position = UDim2.fromOffset(padX + 54, 30),
@@ -5116,7 +5115,7 @@ local function renderCharacterCard(c, kind)
     label({
         Position = UDim2.fromOffset(padX, 129),
         Size = UDim2.fromOffset(availW, 14),
-        Text = "SKINS  ·  " .. #c.ownedSkins .. " OWNED  /  " .. c.totalSkins .. " IN CATALOG",
+        Text = "SKINS  -  " .. #c.ownedSkins .. " OWNED  /  " .. c.totalSkins .. " IN CATALOG",
         Font = FONT_B,
         TextSize = 9,
         TextColor3 = C.dim,
@@ -5251,7 +5250,7 @@ local function addCheatSection(data)
             label({
                 Position = UDim2.fromOffset(14, y + (index - 1) * 20),
                 Size = UDim2.fromOffset(W - 28, 16),
-                Text = "•  " .. tostring(reason),
+                Text = "-  " .. tostring(reason),
                 Font = FONT_M,
                 TextSize = 11,
                 TextColor3 = color,
@@ -5341,7 +5340,7 @@ local function renderGeneral(data)
         {
             label = "Total Matches",
             value = formatNumber(data.totalMatches),
-            sub = formatNumber(data.survivorMatches) .. " survivor  ·  " .. formatNumber(data.killerMatches) .. " killer",
+            sub = formatNumber(data.survivorMatches) .. " survivor  -  " .. formatNumber(data.killerMatches) .. " killer",
             accent = C.purple,
         },
         {
@@ -5391,8 +5390,8 @@ local function renderGeneral(data)
         { "Owned Packs (" .. #data.ownedPacks .. ")", #data.ownedPacks > 0 and table.concat(data.ownedPacks, ", ") or "None" },
         { "Owned Gamepasses (" .. #data.ownedGamepasses .. ")", #data.ownedGamepasses > 0 and table.concat(data.ownedGamepasses, ", ") or "None" },
         { "Achievements", formatNumber(data.achievementsDone) .. " / " .. formatNumber(data.achievementsTotal) },
-        { "Owned Survivors", #data.survivors .. "  ·  " .. formatNumber(data.totalSurvivorLevels) .. " total levels" },
-        { "Owned Killers", #data.killers .. "  ·  " .. formatNumber(data.totalKillerLevels) .. " total levels" },
+        { "Owned Survivors", #data.survivors .. "  -  " .. formatNumber(data.totalSurvivorLevels) .. " total levels" },
+        { "Owned Killers", #data.killers .. "  -  " .. formatNumber(data.totalKillerLevels) .. " total levels" },
     }
     addInfoCard(rows)
 
@@ -5417,7 +5416,7 @@ local function renderGeneral(data)
         local cards = {}
         for _, st in ipairs(data.extraStats) do
             cards[#cards + 1] = {
-                label = st.folder .. " · " .. st.label,
+                label = st.folder .. " - " .. st.label,
                 value = formatNumber(st.value) .. st.post,
                 accent = C.blue,
             }
@@ -5476,7 +5475,7 @@ local function renderSurvivors(data)
         },
     }, 2)
 
-    addSection("Survivor Roster", #data.survivors .. " owned  ·  sorted by XP")
+    addSection("Survivor Roster", #data.survivors .. " owned  -  sorted by XP")
     if #data.survivors == 0 then
         addEmptyCard("No survivors owned yet")
     else
@@ -5550,7 +5549,7 @@ local function renderKillers(data)
         },
     }, 2)
 
-    addSection("Killer Roster", #data.killers .. " owned  ·  sorted by XP")
+    addSection("Killer Roster", #data.killers .. " owned  -  sorted by XP")
     if #data.killers == 0 then
         addEmptyCard("No killers owned yet")
     else
@@ -5793,7 +5792,7 @@ local function renderAchievements(data)
                 label({
                     Position = UDim2.fromOffset(8, y),
                     Size = UDim2.fromOffset(24, rowH),
-                    Text = it.completed and "✓" or "○",
+                    Text = it.completed and "+" or "o",
                     Font = it.completed and FONT_B or FONT_R,
                     TextSize = it.completed and 15 or 14,
                     TextColor3 = markColor,
@@ -5874,7 +5873,7 @@ local function renderQuests(data)
         label({
             Position = UDim2.fromOffset(14, 10),
             Size = UDim2.fromOffset(W - 160, 20),
-            Text = q.name .. (q.category ~= "" and ("  ·  " .. q.category) or ""),
+            Text = q.name .. (q.category ~= "" and ("  -  " .. q.category) or ""),
             Font = FONT_B,
             TextSize = 13,
             TextColor3 = C.text,
@@ -5957,7 +5956,7 @@ local function renderMisc(data)
     else
         local rows = {}
         for _, p in ipairs(data.privacy) do
-            rows[#rows + 1] = { p.name, p.value and "ON  ·  hidden" or "OFF", p.value and C.accent2 or C.sub }
+            rows[#rows + 1] = { p.name, p.value and "ON  -  hidden" or "OFF", p.value and C.accent2 or C.sub }
         end
         addInfoCard(rows)
     end
@@ -6076,11 +6075,11 @@ local function updateHeader(data)
         scr.userLbl.Text = "Nickname hidden for showcase"
     else
         scr.nameLbl.Text = (data.displayName ~= "" and data.displayName) or data.name
-        scr.userLbl.Text = "@" .. data.name .. "  ·  User ID " .. data.userId
+        scr.userLbl.Text = "@" .. data.name .. "  -  User ID " .. data.userId
     end
     if data.loaded then
-        scr.sourceLbl.Text = data.isLocal and "Local profile  ·  full data"
-            or "Replicated profile  ·  public data"
+        scr.sourceLbl.Text = data.isLocal and "Local profile  -  full data"
+            or "Replicated profile  -  public data"
     else
         scr.sourceLbl.Text = "Profile data is not replicated"
     end
@@ -6118,7 +6117,7 @@ local function playerLevelBrief(p)
         if v and type(v.Value) == "number" then xp = v.Value end
     end
     local lvl = calculateLevel(xp)
-    return "Survivor Lv. " .. lvl .. (equippedId ~= "" and ("  ·  " .. equippedId) or "")
+    return "Survivor Lv. " .. lvl .. (equippedId ~= "" and ("  -  " .. equippedId) or "")
 end
 
 function renderPlayerList()
@@ -6401,7 +6400,7 @@ local function performSave()
     if type(setclipboard) == "function" then
         local ok = pcall(setclipboard, report)
         if ok then
-            scr.showToast("writefile unavailable · " .. format.label .. " report copied to clipboard", C.gold, 4)
+            scr.showToast("writefile unavailable - " .. format.label .. " report copied to clipboard", C.gold, 4)
             return false
         end
     end
